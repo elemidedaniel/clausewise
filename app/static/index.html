@@ -1,0 +1,230 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ClauseWise</title>
+<style>
+  :root {
+    --bg: #faf9f7; --surface: #ffffff; --text: #1c1b19; --muted: #6b675f; --line: #e5e1d8;
+    --accent: #1f5f4a; --accent-contrast: #ffffff;
+    --high: #b3261e; --high-bg: #fdecea; --med: #8a5a00; --med-bg: #fff4d6; --low: #2f6b3a; --low-bg: #e6f4e8;
+    --mark: #ffe58a; --mark-fact: #cfe8ff;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #161614; --surface: #1f1e1b; --text: #ecebe6; --muted: #a09b90; --line: #33312c;
+      --accent: #5fc3a0; --accent-contrast: #0f1d18;
+      --high: #ff9b92; --high-bg: #3a1b19; --med: #f2c25b; --med-bg: #3a2e12; --low: #8fd49a; --low-bg: #1a2e1e;
+      --mark: #6b5a12; --mark-fact: #1f3c5a;
+    }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text); font: 16px/1.55 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+  .wrap { max-width: 1180px; margin: 0 auto; padding: 24px 16px 64px; }
+  h1 { font-size: 1.6rem; margin: 0 0 4px; }
+  .tag { color: var(--muted); margin: 0 0 16px; }
+  .notice { background: var(--med-bg); color: var(--text); border: 1px solid var(--line); border-radius: 10px; padding: 10px 14px; font-size: .9rem; margin-bottom: 16px; }
+  .card { background: var(--surface); border: 1px solid var(--line); border-radius: 12px; padding: 16px; margin-bottom: 16px; }
+  textarea { width: 100%; min-height: 180px; resize: vertical; padding: 12px; border: 1px solid var(--line); border-radius: 8px; background: var(--bg); color: var(--text); font: inherit; }
+  .row { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; margin-top: 12px; }
+  button { font: inherit; border-radius: 8px; padding: 9px 16px; border: 1px solid var(--line); background: var(--surface); color: var(--text); cursor: pointer; }
+  button.primary { background: var(--accent); color: var(--accent-contrast); border-color: var(--accent); font-weight: 600; }
+  button:disabled { opacity: .6; cursor: progress; }
+  button:focus-visible, textarea:focus-visible, input:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+  .muted { color: var(--muted); font-size: .88rem; }
+  .error { background: var(--high-bg); color: var(--high); border-radius: 8px; padding: 10px 14px; margin-top: 12px; }
+  .grid { display: grid; grid-template-columns: minmax(0, 1.05fr) minmax(0, 0.95fr); gap: 16px; align-items: start; }
+  @media (max-width: 900px) { .grid { grid-template-columns: 1fr; } }
+  .doc { position: sticky; top: 12px; max-height: calc(100vh - 24px); overflow: auto; }
+  @media (max-width: 900px) { .doc { position: static; max-height: 60vh; } }
+  .clause { padding: 8px 0; border-bottom: 1px dashed var(--line); white-space: pre-wrap; font-size: .93rem; }
+  .clause:last-child { border-bottom: 0; }
+  .clause .lbl { display: inline-block; font-size: .72rem; font-weight: 700; color: var(--muted); background: var(--bg); border: 1px solid var(--line); border-radius: 6px; padding: 0 6px; margin-right: 6px; }
+  mark { background: var(--mark); color: inherit; border-radius: 3px; padding: 0 1px; }
+  mark.fact { background: var(--mark-fact); }
+  mark.pulse { outline: 3px solid var(--accent); }
+  .badge { display: inline-block; font-size: .75rem; font-weight: 700; border-radius: 999px; padding: 2px 10px; margin-right: 6px; }
+  .high { background: var(--high-bg); color: var(--high); }
+  .medium { background: var(--med-bg); color: var(--med); }
+  .low { background: var(--low-bg); color: var(--low); }
+  .flag h3 { margin: 0 0 6px; font-size: 1rem; }
+  blockquote { margin: 8px 0; padding: 6px 12px; border-left: 3px solid var(--line); color: var(--muted); font-size: .9rem; white-space: pre-wrap; }
+  .ask { font-size: .92rem; }
+  table { width: 100%; border-collapse: collapse; font-size: .92rem; }
+  td { padding: 4px 8px 4px 0; border-bottom: 1px solid var(--line); vertical-align: top; }
+  .linkbtn { background: none; border: 0; padding: 0; color: var(--accent); text-decoration: underline; cursor: pointer; font-size: .88rem; }
+  .verify { font-size: .88rem; color: var(--muted); }
+  [hidden] { display: none !important; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>ClauseWise</h1>
+  <p class="tag">Paste or upload an agreement. Get a plain-English summary and the clauses worth checking, each tied to the exact text.</p>
+
+  <div class="notice" role="note">
+    <strong>Not legal advice.</strong> ClauseWise helps you understand wording and ask better questions. It can miss things or get things wrong, so check every finding against the original and talk to a qualified lawyer for important decisions.
+    <br><span class="muted">Privacy: this app does not store your document, but the text is sent to Groq for analysis. Don't submit anything you aren't comfortable sending.</span>
+  </div>
+  <div id="modeNote" class="notice" hidden></div>
+
+  <section class="card" aria-labelledby="inputTitle">
+    <h2 id="inputTitle" style="margin:0 0 8px;font-size:1.1rem">Your agreement</h2>
+    <label for="text" class="muted">Paste the text</label>
+    <textarea id="text" placeholder="Paste a tenancy, freelance contract, loan terms or other agreement here…"></textarea>
+    <div class="row">
+      <label class="muted" for="file">or upload (PDF, DOCX, TXT, up to 5 MB):</label>
+      <input id="file" type="file" accept=".pdf,.docx,.txt,.md">
+    </div>
+    <div class="row">
+      <button id="go" class="primary" type="button">Analyze agreement</button>
+      <button id="sample" type="button">Try a sample</button>
+      <button id="clear" type="button">Clear</button>
+    </div>
+    <div id="error" class="error" role="alert" hidden></div>
+  </section>
+
+  <div id="results" hidden>
+    <div class="grid">
+      <div>
+        <section class="card" aria-labelledby="ovTitle">
+          <h2 id="ovTitle" style="margin:0 0 8px;font-size:1.1rem">Overview</h2>
+          <p id="contractType" class="muted" style="margin:0 0 6px"></p>
+          <p id="overview" style="margin:0 0 10px"></p>
+          <p id="verify" class="verify"></p>
+        </section>
+        <section class="card" id="factsCard" aria-labelledby="factsTitle">
+          <h2 id="factsTitle" style="margin:0 0 8px;font-size:1.1rem">Key terms</h2>
+          <table><tbody id="facts"></tbody></table>
+        </section>
+        <h2 id="flagsTitle" style="font-size:1.1rem;margin:20px 0 10px"></h2>
+        <div id="flags"></div>
+      </div>
+      <aside class="card doc" aria-label="Original document">
+        <h2 style="margin:0 0 8px;font-size:1.1rem">Original text</h2>
+        <div id="doc"></div>
+      </aside>
+    </div>
+  </div>
+</div>
+
+<script>
+  const $ = (s) => document.querySelector(s);
+  const CAT = { payment: 'Payment', termination: 'Termination', renewal: 'Renewal', liability: 'Liability', penalty: 'Penalty',
+    deposit: 'Deposit', ip: 'Ownership / IP', restriction: 'Restriction', confidentiality: 'Confidentiality', disputes: 'Disputes',
+    changes: 'Changes to terms', privacy: 'Privacy', other: 'Other' };
+  const RISK = { high: 'High risk', medium: 'Medium risk', low: 'Low risk' };
+
+  // Build DOM with textContent only: document text and model output are untrusted.
+  function el(tag, props = {}, ...kids) {
+    const n = document.createElement(tag);
+    for (const [k, v] of Object.entries(props)) {
+      if (k === 'class') n.className = v;
+      else if (k.startsWith('on')) n.addEventListener(k.slice(2), v);
+      else if (v !== undefined && v !== null) n.setAttribute(k, v);
+    }
+    for (const kid of kids.flat()) {
+      if (kid === null || kid === undefined) continue;
+      n.append(kid.nodeType ? kid : document.createTextNode(String(kid)));
+    }
+    return n;
+  }
+  const clauseName = (c) => (/^\d/.test(c) ? `Clause ${c}` : c);
+
+  function showError(msg) { const e = $('#error'); e.textContent = msg; e.hidden = !msg; }
+
+  function jumpTo(key) {
+    const m = document.querySelector(`mark[data-key="${key}"]`);
+    if (!m) return;
+    m.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    m.classList.add('pulse');
+    setTimeout(() => m.classList.remove('pulse'), 1600);
+  }
+
+  function renderDoc(data) {
+    const ranges = {};
+    data.flags.forEach((f, i) => (ranges[f.clause_id] ||= []).push({ s: f.quote_start, e: f.quote_end, key: 'f' + i, cls: '' }));
+    data.key_facts.forEach((f, i) => (ranges[f.clause_id] ||= []).push({ s: f.quote_start, e: f.quote_end, key: 'k' + i, cls: 'fact' }));
+    const doc = $('#doc'); doc.replaceChildren();
+    for (const c of data.clauses) {
+      const parts = [];
+      let pos = 0;
+      for (const r of (ranges[c.id] || []).sort((a, b) => a.s - b.s)) {
+        const s = r.s - c.start, e = r.e - c.start;
+        if (s < pos) continue; // skip overlaps
+        parts.push(c.text.slice(pos, s));
+        parts.push(el('mark', { 'data-key': r.key, class: r.cls }, c.text.slice(s, e)));
+        pos = e;
+      }
+      parts.push(c.text.slice(pos));
+      doc.append(el('div', { class: 'clause', id: 'clause-' + c.id }, el('span', { class: 'lbl' }, clauseName(c.label)), parts));
+    }
+  }
+
+  function render(data) {
+    $('#contractType').textContent = data.contract_type ? `Looks like: ${data.contract_type}` : '';
+    $('#overview').textContent = data.overview;
+    const v = data.verification;
+    $('#verify').textContent = v.proposed
+      ? `Checked against your text: ${v.verified + v.corrected} of ${v.proposed} findings matched exactly` +
+        (v.dropped ? `; ${v.dropped} dropped because their quoted text was not in your document.` : '.')
+      : '';
+
+    const facts = $('#facts'); facts.replaceChildren();
+    $('#factsCard').hidden = data.key_facts.length === 0;
+    data.key_facts.forEach((f, i) => facts.append(el('tr', {},
+      el('td', { class: 'muted' }, f.label), el('td', {}, f.value),
+      el('td', {}, el('button', { class: 'linkbtn', type: 'button', onclick: () => jumpTo('k' + i) }, clauseName(f.clause_label))))));
+
+    $('#flagsTitle').textContent = data.flags.length ? `Clauses to check (${data.flags.length})` : 'No clauses flagged';
+    const flags = $('#flags'); flags.replaceChildren();
+    data.flags.forEach((f, i) => flags.append(el('article', { class: 'card flag' },
+      el('h3', {}, el('span', { class: 'badge ' + f.risk }, RISK[f.risk]), el('span', { class: 'muted' }, `${CAT[f.category] || 'Other'} · ${clauseName(f.clause_label)}`)),
+      el('p', { style: 'margin:0 0 6px' }, f.plain_english),
+      f.why_it_matters ? el('p', { class: 'muted', style: 'margin:0 0 6px' }, f.why_it_matters) : null,
+      el('blockquote', {}, f.quote),
+      f.question_to_ask ? el('p', { class: 'ask', style: 'margin:0 0 6px' }, el('strong', {}, 'Ask: '), f.question_to_ask) : null,
+      el('button', { class: 'linkbtn', type: 'button', onclick: () => jumpTo('f' + i) }, 'Show in original text →'))));
+
+    renderDoc(data);
+    $('#results').hidden = false;
+    $('#results').scrollIntoView({ behavior: 'smooth' });
+  }
+
+  async function analyze() {
+    showError('');
+    const text = $('#text').value.trim();
+    const file = $('#file').files[0];
+    if (!text && !file) return showError('Paste the agreement text or choose a file first.');
+    const body = new FormData();
+    if (file) body.append('file', file); else body.append('text', text);
+    const btn = $('#go'); btn.disabled = true; btn.textContent = 'Analyzing…';
+    try {
+      const res = await fetch('/api/analyze', { method: 'POST', body });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data.detail || `Request failed (${res.status}).`);
+      render(data);
+    } catch (err) {
+      showError(err.message || 'Something went wrong. Please try again.');
+    } finally {
+      btn.disabled = false; btn.textContent = 'Analyze agreement';
+    }
+  }
+
+  $('#go').addEventListener('click', analyze);
+  $('#clear').addEventListener('click', () => { $('#text').value = ''; $('#file').value = ''; $('#results').hidden = true; showError(''); });
+  $('#sample').addEventListener('click', async () => {
+    const res = await fetch('/api/sample'); const d = await res.json();
+    $('#text').value = d.text; $('#file').value = '';
+  });
+  fetch('/api/health').then((r) => r.json()).then((h) => {
+    if (h.mode === 'mock') {
+      const n = $('#modeNote');
+      n.textContent = 'Demo mode: no Groq API key is set, so findings come from simple keyword rules, not an AI model. Add GROQ_API_KEY to use the real analysis.';
+      n.hidden = false;
+    }
+  }).catch(() => {});
+</script>
+</body>
+</html>
