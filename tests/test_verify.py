@@ -80,3 +80,19 @@ def test_facts_are_verified_too():
 def test_normalize_clause_id():
     assert normalize_clause_id(" c7 ") == "C7"
     assert normalize_clause_id("7") == "C7"
+
+
+def test_snake_case_fact_labels_are_shown_as_plain_words():
+    from app.verify import tidy_label
+
+    assert tidy_label("non_compete_duration") == "Non compete duration"
+    assert tidy_label("termination_right_client") == "Termination right client"
+    assert tidy_label("Total fee") == "Total fee"
+    assert tidy_label("Start Date") == "Start Date"
+    assert tidy_label("  ") == "Term"
+
+
+def test_fact_label_is_tidied_in_output():
+    fact = RawFact(label="liability_limit", value="unlimited", clause_id=C["2"].id, quote="deposit of N300,000")
+    _, facts, _ = verify_batch(RawBatch(key_facts=[fact]), CLAUSES)
+    assert facts[0].label == "Liability limit"

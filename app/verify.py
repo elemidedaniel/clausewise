@@ -20,6 +20,14 @@ from .segment import Clause
 MIN_QUOTE_CHARS = 8
 
 
+def tidy_label(label: str) -> str:
+    """Models sometimes return field names like 'non_compete_duration'. Show plain words instead."""
+    text = re.sub(r"[_\s]+", " ", (label or "").replace("-", " ")).strip()
+    if text and text == text.lower():
+        text = text[0].upper() + text[1:]
+    return text or "Term"
+
+
 def _char_pattern(c: str) -> str:
     if c in "'‘’":
         return "['‘’]"
@@ -117,7 +125,8 @@ def verify_batch(
             stats.dropped += 1
             continue
         clause, qs, qe, corrected = hit
-        dedupe = (fact.label.strip().lower(), fact.value.strip().lower())
+        label = tidy_label(fact.label)
+        dedupe = (label.lower(), fact.value.strip().lower())
         if dedupe in seen_facts:
             stats.proposed -= 1
             continue
@@ -126,7 +135,7 @@ def verify_batch(
         stats.verified += not corrected
         facts.append(
             Fact(
-                label=fact.label.strip(),
+                label=label,
                 value=fact.value.strip(),
                 clause_id=clause.id,
                 quote=clause.text[qs - clause.start : qe - clause.start],
