@@ -74,7 +74,7 @@ def locate_quote(
 def verify_batch(
     raw: RawBatch, clauses: list[Clause]
 ) -> tuple[list[Flag], list[Fact], VerificationStats]:
-    stats = VerificationStats()
+    stats = VerificationStats(malformed=raw.rejected)
     flags: list[Flag] = []
     facts: list[Fact] = []
     seen_flags: set[tuple[str, int, int]] = set()
@@ -151,5 +151,6 @@ def merge_stats(parts: list[VerificationStats]) -> VerificationStats:
         verified=sum(p.verified for p in parts),
         corrected=sum(p.corrected for p in parts),
         dropped=sum(p.dropped for p in parts),
+        malformed=sum(p.malformed for p in parts),
     )
     return _finish(total)

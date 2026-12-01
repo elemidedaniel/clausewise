@@ -32,7 +32,7 @@ upload / paste ─► extract text ─► split into numbered clauses (C1, C2, �
 
 ```bash
 python -m venv .venv && source .venv/bin/activate   # Windows: .venv\Scripts\activate
-pip install -r requirements.txt
+pip install -r requirements-dev.txt   # includes runtime deps + pytest
 cp .env.example .env        # add your GROQ_API_KEY (and check GROQ_MODEL in Groq's docs)
 uvicorn app.main:app --reload
 # open http://localhost:8000
@@ -45,6 +45,22 @@ pytest -q          # 29 tests, no network or API key needed
 ```
 
 Docker (not yet tested by the author): `docker build -t clausewise . && docker run -p 8000:8000 --env-file .env clausewise`
+
+## Troubleshooting
+
+- **Nothing flagged on a long contract:** the page shows a warning. Run locally with `CLAUSEWISE_DEBUG=1 uvicorn app.main:app` and look for `[debug] model output:` lines in the terminal to see exactly what the model returned. Debug mode prints model output to the console, so never enable it on a public deployment.
+- **Findings dropped:** the "Checked against your text" line shows how many quotes were not found in your document.
+
+## Deploy to Vercel
+
+Vercel runs the FastAPI app as a single function (`app/main.py` is a supported entrypoint) and serves `public/index.html` from its CDN.
+
+1. Push this repo to GitHub.
+2. In Vercel: **Add New → Project**, import the repo (framework should be detected as FastAPI).
+3. Add environment variables: `GROQ_API_KEY`, `GROQ_MODEL`, and (recommended on a public site) `MAX_DOC_CHARS=30000`.
+4. Deploy, then open `/api/health` on your URL. It should say `"mode": "groq"`.
+
+A public deployment lets anyone use your Groq key. Keep `MAX_DOC_CHARS` low, watch your Groq usage, and consider adding an access code before sharing widely.
 
 ## API
 

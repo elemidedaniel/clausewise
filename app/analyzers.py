@@ -6,7 +6,10 @@ MockAnalyzer  - offline keyword rules, so the app and tests run without a key.
 from __future__ import annotations
 
 import json
+import os
 import re
+import sys
+import threading
 import time
 from typing import Protocol
 
@@ -40,19 +43,35 @@ BATCH_SYSTEM = f"""You are a careful contract-review assistant who explains cont
 
 You will receive numbered clauses from ONE contract. Each is tagged like [C7] (Clause 4.2).
 
-Return ONLY a JSON object with these keys:
+YOUR MAIN JOB is to find clauses that could hurt the reader. Go through EVERY clause one at a time and check it against this list:
+- payment: slow payment, a right to withhold payment, fees that can change
+- changes: one side can change price, scope or deadlines on its own
+- termination: unequal notice periods, no pay for work already done, charges for leaving
+- renewal: automatic renewal, long notice windows
+- penalty: fines or percentages charged per day or per week
+- liability: unlimited liability, indemnities, indirect or consequential losses
+- ip: giving up ownership, especially of existing work or before being paid
+- restriction: non-compete, exclusivity, bans on subletting or assigning
+- confidentiality: obligations with no end date
+- disputes: who pays costs, distant courts or arbitration
+- deposit: forfeited or non-refundable money
+- other: unlimited work (for example unlimited revisions) or anything else clearly one-sided
+If a clause matches, flag it, even when the wording is common in contracts. Do not flag plain boilerplate (parties, description of the work, notices, entire agreement, independent-contractor status) unless it also matches the list.
+
+Return ONLY a JSON object with these keys, in this order:
+- "flags": a list of objects with exactly these fields: "clause_id", "category", "risk", "plain_english", "why_it_matters", "quote", "question_to_ask". Format example (placeholders, not real content): {{"clause_id": "C3", "category": "penalty", "risk": "high", "plain_english": "<one or two simple sentences>", "why_it_matters": "<one sentence>", "quote": "<words copied exactly from the clause>", "question_to_ask": "<one question>"}}
+- "key_facts": a list of objects {{"label","value","clause_id","quote"}} for the main concrete terms stated (parties, amounts, dates, notice periods, duration, deposit). Include only facts that are explicitly stated.
 - "contract_type": a short label such as "Residential tenancy agreement", or "" if unclear.
-- "key_facts": a list of objects {{"label","value","clause_id","quote"}} for the main concrete terms stated in these clauses (parties, amounts, dates, notice periods, duration, deposit). Include only facts that are explicitly stated.
-- "flags": a list of objects {{"clause_id","category","risk","plain_english","why_it_matters","quote","question_to_ask"}} for clauses a non-lawyer should read carefully because they are costly, one-sided, restrictive or easy to miss.
 
 Rules:
-1. Use only the text provided. Never invent clauses, numbers or terms. If a clause is ordinary and fair, do not flag it.
+1. Use only the text provided. Never invent clauses, numbers or terms.
 2. "clause_id" must be one of the tags shown, for example "C7".
 3. "quote" must be copied EXACTLY, character for character, from that clause: at most 200 characters, no ellipses, no rewording.
 4. "category" must be one of: {", ".join(CATEGORIES)}.
-5. "risk" must be "low", "medium" or "high". Use "high" only when the clause can cost the reader significant money, rights or freedom.
-6. "plain_english": one or two sentences in simple language. "why_it_matters": one sentence on the practical consequence. "question_to_ask": one question the reader could put to the other party, or "".
-7. If nothing qualifies, return empty lists. Output valid JSON only, with no commentary."""
+5. "risk": "high" if the clause can cost the reader significant money, rights or freedom; "medium" if it is one-sided or restrictive; "low" if it is worth knowing but minor.
+6. Use simple language in "plain_english". Say what the clause means for the reader.
+7. A full contract with no flagged clauses is rare. If you flag nothing, double-check each clause against the list above.
+8. Output valid JSON only, with no commentary."""
 
 OVERVIEW_SYSTEM = """You write short plain-English overviews of contract review findings for non-lawyers. You are NOT a lawyer and never give legal advice.
 
@@ -69,6 +88,7 @@ class GroqAnalyzer:
         self.client = Groq(api_key=api_key)
         self.model = model
         self.tokens_used = 0
+        self._lock = threading.Lock()
 
     def _chat_json(self, system: str, user: str) -> dict:
         from groq import APIConnectionError, APIStatusError, RateLimitError
@@ -86,8 +106,12 @@ class GroqAnalyzer:
                     response_format={"type": "json_object"},
                 )
                 if resp.usage:
-                    self.tokens_used += resp.usage.total_tokens or 0
-                return json.loads(resp.choices[0].message.content or "{}")
+                    with self._lock:
+                        self.tokens_used += resp.usage.total_tokens or 0
+                data = json.loads(resp.choices[0].message.content or "{}")
+                if os.getenv("CLAUSEWISE_DEBUG") == "1":  # local debugging only: prints model output
+                    print("[debug] model output:", json.dumps(data)[:6000], file=sys.stderr)
+                return data
             except json.JSONDecodeError as exc:
                 last = exc  # retry: JSON mode occasionally returns a truncated object
             except RateLimitError as exc:
@@ -115,24 +139,43 @@ class GroqAnalyzer:
         return overview.strip() if isinstance(overview, str) else ""
 
 
+def _items(value: object) -> tuple[list, int]:
+    """Return (list, rejected). Anything that is not a list counts as one rejected item."""
+    if value is None:
+        return [], 0
+    if isinstance(value, list):
+        return value, 0
+    return [], 1
+
+
 def parse_batch(data: object) -> RawBatch:
-    """Leniently parse model output: one malformed item must not discard the rest."""
+    """Leniently parse model output, but count what we discard so it is never silent."""
     if not isinstance(data, dict):
-        return RawBatch()
+        return RawBatch(rejected=1)
+    rejected = 0
+
+    flag_items, bad = _items(data.get("flags"))
+    rejected += bad
     flags: list[RawFlag] = []
-    for item in data.get("flags") or []:
+    for item in flag_items:
         try:
             flags.append(RawFlag.model_validate(item))
         except ValidationError:
-            continue
+            rejected += 1
+
+    fact_items, bad = _items(data.get("key_facts"))
+    rejected += bad
     facts: list[RawFact] = []
-    for item in data.get("key_facts") or []:
+    for item in fact_items:
         try:
             facts.append(RawFact.model_validate(item))
         except ValidationError:
-            continue
+            rejected += 1
+
     ctype = data.get("contract_type")
-    return RawBatch(contract_type=ctype if isinstance(ctype, str) else "", flags=flags, key_facts=facts)
+    return RawBatch(
+        contract_type=ctype if isinstance(ctype, str) else "", flags=flags, key_facts=facts, rejected=rejected
+    )
 
 
 # --------------------------------------------------------------------------- Mock

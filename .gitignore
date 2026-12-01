@@ -20,6 +20,9 @@ htmlcov/
 .mypy_cache/
 .ruff_cache/
 
+# Vercel CLI link folder
+.vercel/
+
 # Your own real contracts for testing: keep them out of the repo
 private-contracts/
 

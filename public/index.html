@@ -40,7 +40,7 @@
   @media (max-width: 900px) { .doc { position: static; max-height: 60vh; } }
   .clause { padding: 8px 0; border-bottom: 1px dashed var(--line); white-space: pre-wrap; font-size: .93rem; }
   .clause:last-child { border-bottom: 0; }
-  .clause .lbl { display: inline-block; font-size: .72rem; font-weight: 700; color: var(--muted); background: var(--bg); border: 1px solid var(--line); border-radius: 6px; padding: 0 6px; margin-right: 6px; }
+  .clause .lbl { display: block; width: fit-content; font-size: .72rem; font-weight: 700; color: var(--muted); background: var(--bg); border: 1px solid var(--line); border-radius: 6px; padding: 0 6px; margin-bottom: 4px; }
   mark { background: var(--mark); color: inherit; border-radius: 3px; padding: 0 1px; }
   mark.fact { background: var(--mark-fact); }
   mark.pulse { outline: 3px solid var(--accent); }
@@ -93,6 +93,7 @@
           <p id="contractType" class="muted" style="margin:0 0 6px"></p>
           <p id="overview" style="margin:0 0 10px"></p>
           <p id="verify" class="verify"></p>
+          <div id="warnings"></div>
         </section>
         <section class="card" id="factsCard" aria-labelledby="factsTitle">
           <h2 id="factsTitle" style="margin:0 0 8px;font-size:1.1rem">Key terms</h2>
@@ -170,6 +171,9 @@
       ? `Checked against your text: ${v.verified + v.corrected} of ${v.proposed} findings matched exactly` +
         (v.dropped ? `; ${v.dropped} dropped because their quoted text was not in your document.` : '.')
       : '';
+
+    const warn = $('#warnings'); warn.replaceChildren();
+    (data.warnings || []).forEach((m) => warn.append(el('div', { class: 'error', role: 'alert' }, m)));
 
     const facts = $('#facts'); facts.replaceChildren();
     $('#factsCard').hidden = data.key_facts.length === 0;

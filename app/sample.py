@@ -1,3 +1,6 @@
+"""Fictional sample agreement for the demo button. Kept in code so it is always bundled."""
+
+SAMPLE_TEXT = """\
 SAMPLE RESIDENTIAL TENANCY AGREEMENT (fictional, for demonstration only)
 
 This agreement is made between Mr. A. Landlord ("the Landlord") and Ms. B. Tenant ("the Tenant") for a two-bedroom flat at 12 Example Street, Lagos.
@@ -36,3 +39,4 @@ The Landlord may enter the flat at any reasonable time to inspect it, after givi
 This agreement is governed by the laws of Lagos State, and any dispute shall be resolved by arbitration in Lagos.
 
 Signed by the parties on the date written above.
+"""

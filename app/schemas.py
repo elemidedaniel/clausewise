@@ -59,6 +59,7 @@ class RawBatch(BaseModel):
     contract_type: str = ""
     flags: list[RawFlag] = Field(default_factory=list)
     key_facts: list[RawFact] = Field(default_factory=list)
+    rejected: int = 0  # items in the model's answer that were unreadable and discarded
 
 
 # --- What survives verification against the source text. ---------------------
@@ -83,6 +84,7 @@ class VerificationStats(BaseModel):
     verified: int = 0  # quote found in the cited clause
     corrected: int = 0  # quote found, but in a different clause; citation fixed
     dropped: int = 0  # quote not found in the document; finding discarded
+    malformed: int = 0  # unreadable items in the model's answer, discarded before verification
     citation_rate: float = 0.0  # verified / proposed (strict)
 
 
@@ -95,6 +97,7 @@ class AnalysisResult(BaseModel):
     flags: list[Flag]
     clauses: list[ClauseOut]
     verification: VerificationStats
+    warnings: list[str] = Field(default_factory=list)
     tokens_used: int
     elapsed_ms: int
     disclaimer: str = DISCLAIMER

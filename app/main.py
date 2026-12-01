@@ -11,13 +11,15 @@ from fastapi.responses import FileResponse
 from .analyzers import Analyzer, AnalyzerError, GroqAnalyzer, MockAnalyzer
 from .core import analyze_document
 from .extract import ExtractionError, extract_text
+from .sample import SAMPLE_TEXT
 from .schemas import AnalysisResult
 
 load_dotenv()
 
 ROOT = Path(__file__).resolve().parent.parent
 MAX_UPLOAD_BYTES = 5 * 1024 * 1024
-MAX_DOC_CHARS = 120_000
+# Lower this on a public deployment (e.g. MAX_DOC_CHARS=30000) to limit cost per request.
+MAX_DOC_CHARS = int(os.getenv("MAX_DOC_CHARS", "120000"))
 MIN_DOC_CHARS = 50
 
 app = FastAPI(title="ClauseWise", version="0.1.0")
@@ -33,7 +35,8 @@ def get_analyzer() -> Analyzer:
 
 @app.get("/")
 def index() -> FileResponse:
-    return FileResponse(ROOT / "app" / "static" / "index.html")
+    # On Vercel, public/index.html is served from the CDN; this route serves it locally.
+    return FileResponse(ROOT / "public" / "index.html")
 
 
 @app.get("/api/health")
@@ -43,8 +46,7 @@ def health(analyzer: Analyzer = Depends(get_analyzer)) -> dict:
 
 @app.get("/api/sample")
 def sample() -> dict:
-    path = ROOT / "sample" / "sample_tenancy.txt"
-    return {"text": path.read_text(encoding="utf-8")}
+    return {"text": SAMPLE_TEXT}
 
 
 @app.post("/api/analyze", response_model=AnalysisResult)
