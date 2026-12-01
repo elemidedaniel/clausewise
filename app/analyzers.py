@@ -28,6 +28,8 @@ class Analyzer(Protocol):
     model: str
     tokens_used: int
 
+    role: str
+
     def analyze_batch(self, clauses: list[Clause]) -> RawBatch: ...
 
     def write_overview(self, contract_type: str, flags: list[Flag], facts: list[Fact]) -> str: ...
@@ -55,7 +57,7 @@ YOUR MAIN JOB is to find clauses that could hurt the reader. Go through EVERY cl
 - confidentiality: obligations with no end date
 - disputes: who pays costs, distant courts or arbitration
 - deposit: forfeited or non-refundable money
-- other: unlimited work (for example unlimited revisions) or anything else clearly one-sided
+- other: unlimited revisions or unlimited free extra work (flag as medium), or anything else clearly one-sided
 If a clause matches, flag it, even when the wording is common in contracts. Do not flag plain boilerplate (parties, description of the work, notices, entire agreement, independent-contractor status) unless it also matches the list.
 
 Return ONLY a JSON object with these keys, in this order:
@@ -79,6 +81,26 @@ You receive a list of verified key facts and flagged clauses. Return ONLY JSON: 
 The overview is 3 to 5 sentences. Base it ONLY on the findings provided: do not add terms, numbers or conclusions that are not in them. Mention how many clauses are high risk, name the one or two most important things to check, and end by suggesting the reader ask the other party about them. Do not say the contract is "safe", "fair" or "unfair"."""
 
 
+def clean_role(role: str | None) -> str:
+    """Keep the user's role short and plain so it can't smuggle instructions into the prompt."""
+    return re.sub(r"[^A-Za-z0-9 /-]", "", (role or "")).strip()[:40]
+
+
+def perspective(role: str) -> str:
+    if role:
+        return (
+            f"\n\nPERSPECTIVE: the reader is the {role}. Write plain_english, why_it_matters and "
+            f"question_to_ask from the {role}'s point of view. Say 'you' only for the {role}, and refer to "
+            f"the other side by its name or role in the contract. Never write 'you' for the other party. "
+            f"question_to_ask must be a question the {role} can put to the other side."
+        )
+    return (
+        "\n\nPERSPECTIVE: you do not know which party the reader is. Do NOT use 'you' or 'your'. "
+        "Refer to each party by its name or role in the contract (for example 'the Contractor', 'the Client'). "
+        "question_to_ask must be a neutral question about the clause."
+    )
+
+
 class GroqAnalyzer:
     mode = "groq"
 
@@ -88,6 +110,7 @@ class GroqAnalyzer:
         self.client = Groq(api_key=api_key)
         self.model = model
         self.tokens_used = 0
+        self.role = ""
         self._lock = threading.Lock()
 
     def _chat_json(self, system: str, user: str) -> dict:
@@ -122,7 +145,7 @@ class GroqAnalyzer:
         raise AnalyzerError("The AI service did not return a usable answer. Please try again.") from last
 
     def analyze_batch(self, clauses: list[Clause]) -> RawBatch:
-        data = self._chat_json(BATCH_SYSTEM, format_clauses(clauses))
+        data = self._chat_json(BATCH_SYSTEM + perspective(self.role), format_clauses(clauses))
         return parse_batch(data)
 
     def write_overview(self, contract_type: str, flags: list[Flag], facts: list[Fact]) -> str:
@@ -134,7 +157,7 @@ class GroqAnalyzer:
                 for f in flags
             ],
         }
-        data = self._chat_json(OVERVIEW_SYSTEM, json.dumps(payload))
+        data = self._chat_json(OVERVIEW_SYSTEM + perspective(self.role), json.dumps(payload))
         overview = data.get("overview")
         return overview.strip() if isinstance(overview, str) else ""
 
@@ -255,6 +278,7 @@ class MockAnalyzer:
     mode = "mock"
     model = "keyword-rules"
     tokens_used = 0
+    role = ""
 
     def analyze_batch(self, clauses: list[Clause]) -> RawBatch:
         flags: list[RawFlag] = []

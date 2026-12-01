@@ -8,7 +8,7 @@ from dotenv import load_dotenv
 from fastapi import Depends, FastAPI, File, Form, HTTPException, UploadFile
 from fastapi.responses import FileResponse
 
-from .analyzers import Analyzer, AnalyzerError, GroqAnalyzer, MockAnalyzer
+from .analyzers import Analyzer, AnalyzerError, GroqAnalyzer, MockAnalyzer, clean_role
 from .core import analyze_document
 from .extract import ExtractionError, extract_text
 from .sample import SAMPLE_TEXT
@@ -53,6 +53,7 @@ def sample() -> dict:
 def analyze(
     text: str | None = Form(None),
     file: UploadFile | None = File(None),
+    role: str | None = Form(None),
     analyzer: Analyzer = Depends(get_analyzer),
 ) -> AnalysisResult:
     if file is not None and file.filename:
@@ -73,6 +74,7 @@ def analyze(
     if len(doc_text) > MAX_DOC_CHARS:
         raise HTTPException(413, f"Document is too long (limit {MAX_DOC_CHARS:,} characters).")
 
+    analyzer.role = clean_role(role)
     try:
         return analyze_document(doc_text, analyzer)
     except AnalyzerError as exc:

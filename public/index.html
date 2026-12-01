@@ -33,6 +33,7 @@
   button:disabled { opacity: .6; cursor: progress; }
   button:focus-visible, textarea:focus-visible, input:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
   .muted { color: var(--muted); font-size: .88rem; }
+  input[type=text] { padding: 8px 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--bg); color: var(--text); font: inherit; min-width: 220px; }
   .error { background: var(--high-bg); color: var(--high); border-radius: 8px; padding: 10px 14px; margin-top: 12px; }
   .grid { display: grid; grid-template-columns: minmax(0, 1.05fr) minmax(0, 0.95fr); gap: 16px; align-items: start; }
   @media (max-width: 900px) { .grid { grid-template-columns: 1fr; } }
@@ -76,6 +77,10 @@
     <div class="row">
       <label class="muted" for="file">or upload (PDF, DOCX, TXT, up to 5 MB):</label>
       <input id="file" type="file" accept=".pdf,.docx,.txt,.md">
+    </div>
+    <div class="row">
+      <label class="muted" for="role">Which side are you? (optional, e.g. Contractor, Tenant, Borrower):</label>
+      <input id="role" type="text" maxlength="40" placeholder="Contractor" autocomplete="off">
     </div>
     <div class="row">
       <button id="go" class="primary" type="button">Analyze agreement</button>
@@ -203,6 +208,8 @@
     if (!text && !file) return showError('Paste the agreement text or choose a file first.');
     const body = new FormData();
     if (file) body.append('file', file); else body.append('text', text);
+    const role = $('#role').value.trim();
+    if (role) body.append('role', role);
     const btn = $('#go'); btn.disabled = true; btn.textContent = 'Analyzing…';
     try {
       const res = await fetch('/api/analyze', { method: 'POST', body });
